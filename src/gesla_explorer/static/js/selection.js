@@ -185,8 +185,16 @@ function onDownloadFrameLoad(event) {
   }
 }
 
+// Permanent public link for a station, when its collection has one (see layers.json).
+export function publicUrl(record) {
+  const base = state.config?.public_urls?.[record.collection];
+  if (!base) return "";
+  const id = encodeURIComponent(record.id);
+  return base.includes("{id}") ? base.replaceAll("{id}", id) : base + id;
+}
+
 function downloadCsv() {
-  const rows = selectedRecords().map((r) => CSV_FIELDS.map((f) => r[f]));
+  const rows = selectedRecords().map((r) => [...CSV_FIELDS.map((f) => r[f]), publicUrl(r)]);
   const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "");
-  downloadBlob(`stations_${state.layerId}_${rows.length}_${stamp}.csv`, "﻿" + toCsv(CSV_FIELDS, rows), "text/csv");
+  downloadBlob(`stations_${state.layerId}_${rows.length}_${stamp}.csv`, "﻿" + toCsv([...CSV_FIELDS, "download_url"], rows), "text/csv");
 }

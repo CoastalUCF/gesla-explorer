@@ -15,7 +15,7 @@ Example::
       "website": "https://gesla.org",
       "citation": "...",
       "collections": {
-        "gesla4": {"path": "GESLA4.1"},
+        "gesla4": {"path": "GESLA4.1", "public_url": "https://cdn.example.org/v4-1/"},
         "gesla4_merged": {"path": "GESLA4.1_merged", "badge": "Merged record"}
       },
       "layers": [
@@ -33,6 +33,7 @@ import io
 import json
 import re
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from ..storage import ObjectInfo, Storage
 
@@ -61,10 +62,26 @@ class Collection:
     badge: str | None = None
     strip_name_suffix: str | None = None
     contributor_regex: str | None = None
+    public_url: str | None = None
     _compiled: re.Pattern | None = field(default=None, compare=False, repr=False)
 
     def key_for(self, station_id: str) -> str:
         return f"{self.path.rstrip('/')}/{station_id}"
+
+    def public_url_for(self, station_id: str) -> str | None:
+        """Permanent public download link (e.g. a CDN in front of the data
+        bucket), or ``None`` when the collection has none.
+
+        ``public_url`` is either a template containing ``{id}`` or a base URL
+        to which the station id is appended. The id is percent-encoded, so
+        ``@`` becomes ``%40``.
+        """
+        if not self.public_url:
+            return None
+        encoded = quote(station_id, safe="")
+        if "{id}" in self.public_url:
+            return self.public_url.replace("{id}", encoded)
+        return self.public_url + encoded
 
     def clean_name(self, name: str | None) -> str | None:
         if name and self.strip_name_suffix and name.endswith(self.strip_name_suffix):
@@ -141,6 +158,11 @@ def parse_layers_config(data: dict) -> LayersConfig:
             compiled = re.compile(regex) if regex else None
         except re.error as exc:
             raise LayersConfigError(f"{where}: invalid contributor_regex: {exc}") from exc
+        public_url = spec.get("public_url") or None
+        if public_url is not None and (
+            not isinstance(public_url, str) or not public_url.startswith(("https://", "http://"))
+        ):
+            raise LayersConfigError(f"{where}: public_url must be an http(s) URL")
         collections[name] = Collection(
             name=name,
             path=_require_str(spec, "path", where),
@@ -148,6 +170,7 @@ def parse_layers_config(data: dict) -> LayersConfig:
             badge=spec.get("badge") or None,
             strip_name_suffix=spec.get("strip_name_suffix") or None,
             contributor_regex=regex or None,
+            public_url=public_url,
             _compiled=compiled,
         )
 

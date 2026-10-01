@@ -52,6 +52,10 @@ dataset title, website and citation.
 }
 ```
 
+`GET /api/config` also returns `public_urls`, a map from collection name to
+its `public_url` (only collections that have one), so a front end can build
+links itself.
+
 ## Stations
 
 `{layer}` is a layer id and `{station}` a station id (the station file name).
@@ -70,7 +74,9 @@ Fields: `id`, `collection`, `name`, `code`, `country`, `contributor`, `lat`,
 
 ### `GET /api/layers/{layer}/stations/{station}`
 
-`{"station": <catalog record>, "header": <every parsed header field>}`.
+`{"station": <catalog record>, "header": <every parsed header field>, "public_url": <link or null>}`.
+`public_url` is the permanent public download link when the station's
+collection has one (see [DATA.md](DATA.md#collections)).
 
 ### `GET /api/layers/{layer}/stations/{station}/summary`
 
@@ -138,8 +144,10 @@ is `{"ok": false, "reason": "..."}` and the other method is still returned.
 
 ### `GET /api/layers/{layer}/stations/{station}/file`
 
-The original station file. With S3 storage this is a `302` redirect to a
-time-limited presigned URL; with local storage the file is streamed.
+The original station file. If the station's collection has a `public_url`,
+this is a `302` redirect to that permanent link. Otherwise, with S3 storage it
+is a `302` redirect to a time-limited presigned URL, and with local storage the
+file is streamed.
 
 ## Bulk downloads
 
@@ -150,13 +158,16 @@ HTML form. All ids must belong to `{layer}`.
 ### `POST /api/layers/{layer}/downloads/zip`
 
 Streams `application/zip` containing `README.txt` (layer, date, citation),
-`stations.csv` (metadata) and `{layer}/{station}` for each station. Limited to
+`stations.csv` (metadata, with a `download_url` column holding each station's
+public link where one exists) and `{layer}/{station}` for each station. Limited to
 `GESLA_MAX_BULK_STATIONS` stations and `GESLA_MAX_BULK_GB` of raw files.
 
 ### `POST /api/layers/{layer}/downloads/urls`
 
-`text/plain`: one download URL per station (presigned S3 URLs, or this API's
-`/file` URLs for local storage), preceded by `#` comment lines. Suitable for
+`text/plain`: one download URL per station, preceded by `#` comment lines.
+Each URL is the station's public link if its collection has one, otherwise a
+presigned S3 URL (S3 storage) or this API's `/file` URL (local storage).
+Suitable for
 `wget --content-disposition -i urls.txt`. Limited to
 `GESLA_MAX_URL_LIST_STATIONS` stations.
 

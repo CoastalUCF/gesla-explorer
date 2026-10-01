@@ -85,8 +85,10 @@ set, so they are cached in memory and marked cacheable (`Cache-Control` +
 `ETag`) for a CDN. The analysis only runs when the user opens the *Extremes &
 trends* tab.
 
-**Downloads.** Single files: a redirect to a presigned S3 URL (bytes go
-directly from S3 to the user) or, for local storage, a streamed file. Bulk:
+**Downloads.** Single files: a link to the collection's public host when one
+is configured (for GESLA-4.1, the CloudFront distribution), otherwise a
+redirect to a presigned S3 URL (bytes go directly from S3 to the user) or,
+for local storage, a streamed file. Bulk:
 a ZIP archive written while it is being sent, one file at a time, so memory
 use stays constant; plain-text station files compress about 5–8×, which also
 reduces outbound transfer.
@@ -101,7 +103,8 @@ reduces outbound transfer.
 - **Lazy work**: statistics are computed only when their tab is opened.
 - **Cacheable responses**: `ETag`/`Cache-Control` on catalogs, series and
   analysis results; compressed JSON.
-- **Direct downloads**: presigned S3 links for individual files.
+- **Direct downloads**: public CDN links (or presigned S3 links) for
+  individual files and URL lists, so those bytes never pass through the app.
 - **Request limits**: maximum points per chart and maximum size of a bulk
   download are configurable.
 

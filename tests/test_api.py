@@ -1,7 +1,9 @@
 """End-to-end API tests against the synthetic data folder."""
+import csv
 import gzip
 import io
 import json
+import shutil
 import zipfile
 
 import pytest
@@ -132,6 +134,49 @@ def test_url_list(client):
         f"http://localhost/api/layers/all/stations/{ALPHA}/file",
         f"http://localhost/api/layers/all/stations/{BETA}/file",
     ]
+
+
+CDN = "https://cdn.example.org/v4-1/"
+
+
+@pytest.fixture
+def public_client(data_root, tmp_path):
+    """The synthetic data with a public download URL on the 'main' collection only."""
+    root = tmp_path / "data"
+    shutil.copytree(data_root, root)
+    config_path = root / "catalog" / "layers.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["collections"]["main"]["public_url"] = CDN
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    return create_app(make_settings(root, tmp_path / "cache")).test_client()
+
+
+def test_public_url_downloads(public_client):
+    client = public_client
+    assert client.get("/api/config").get_json()["public_urls"] == {"main": CDN}
+
+    redirect = client.get(f"/api/layers/all/stations/{ALPHA}/file")
+    assert redirect.status_code == 302 and redirect.headers["Location"] == CDN + ALPHA
+    assert client.get(f"/api/layers/all/stations/{ALPHA}").get_json()["public_url"] == CDN + ALPHA
+
+    # Merged records have no public copy: still served by the app.
+    local = client.get(f"/api/layers/dedup/stations/{ALPHA_MERGED}/file")
+    assert local.status_code == 200
+    local.close()
+    assert client.get(f"/api/layers/dedup/stations/{ALPHA_MERGED}").get_json()["public_url"] is None
+
+    text = client.post("/api/layers/dedup/downloads/urls",
+                       json={"station_ids": [ALPHA_MERGED, BETA]}).get_data(as_text=True)
+    assert [line for line in text.splitlines() if not line.startswith("#")] == [
+        f"http://localhost/api/layers/dedup/stations/{ALPHA_MERGED}/file",
+        CDN + BETA,
+    ]
+    assert "expire" not in text
+
+    archive = zipfile.ZipFile(io.BytesIO(
+        client.post("/api/layers/all/downloads/zip", json={"station_ids": [ALPHA]}).data))
+    rows = list(csv.DictReader(io.StringIO(archive.read("stations.csv").decode("utf-8-sig"))))
+    assert rows[0]["download_url"] == CDN + ALPHA
 
 
 def test_index_page_and_cors(data_root, tmp_path, client):

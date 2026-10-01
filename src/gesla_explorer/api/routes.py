@@ -171,6 +171,9 @@ def public_config():
         "title": layers.title if layers else None,
         "website": layers.website if layers else None,
         "citation": layers.citation if layers else None,
+        "public_urls": {
+            name: c.public_url for name, c in (layers.collections.items() if layers else []) if c.public_url
+        },
         "limits": {
             "max_bulk_stations": s.max_bulk_stations,
             "max_bulk_bytes": s.max_bulk_bytes,
@@ -234,7 +237,11 @@ def station_detail(layer_id: str, station_id: str):
     except Exception:
         logger.exception("Could not read header for %s", ref.key)
         raise _missing_file(ref) from None
-    return jsonify(to_jsonable({"station": ref.record, "header": header}))
+    return jsonify(to_jsonable({
+        "station": ref.record,
+        "header": header,
+        "public_url": services().repo.public_url(ref),
+    }))
 
 
 @bp.get("/layers/<layer_id>/stations/<station_id>/summary")
@@ -311,6 +318,10 @@ def station_analysis(layer_id: str, station_id: str):
 def station_file(layer_id: str, station_id: str):
     repo = services().repo
     ref = _ref(layer_id, station_id)
+    public = repo.public_url(ref)
+    if public:
+        # Served by the public host (e.g. a CDN); this server holds no copy to check.
+        return redirect(public, code=302)
     try:
         repo.raw_info(ref)
     except StationFileMissing:
@@ -348,7 +359,10 @@ def download_zip(layer_id: str):
             website=svc.layers.website if svc.layers else None,
             citation=svc.layers.citation if svc.layers else None,
         )),
-        ("stations.csv", stations_csv(CSV_FIELDS, [r.record for r in refs])),
+        ("stations.csv", stations_csv(
+            CSV_FIELDS + ("download_url",),
+            [{**r.record, "download_url": svc.repo.public_url(r)} for r in refs],
+        )),
     ]
     entries += [(f"{layer_id}/{r.station_id}", _safe_opener(r)) for r in refs]
 
@@ -370,8 +384,12 @@ def download_urls(layer_id: str):
     svc = services()
     refs = _bulk_refs(layer_id, _requested_ids(), svc.settings.max_url_list_stations, None)
     urls = []
+    expiring = False
     for ref in refs:
-        url = svc.repo.download_url(ref)
+        url = svc.repo.public_url(ref)
+        if url is None:
+            url = svc.repo.download_url(ref)
+            expiring = expiring or (url is not None and svc.settings.storage == "s3")
         urls.append(url or url_for("api.station_file", layer_id=layer_id,
                                    station_id=ref.station_id, _external=True))
     title = svc.layers.title if svc.layers else "Stations"
@@ -380,8 +398,8 @@ def download_urls(layer_id: str):
         f"{len(urls)} station file URLs, generated "
         f"{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
     ]
-    if svc.settings.storage == "s3":
-        header.append(f"Links expire after {svc.settings.presign_expiry_s // 60} minutes.")
+    if expiring:
+        header.append(f"Some links expire after {svc.settings.presign_expiry_s // 60} minutes.")
     header.append("Example: wget --content-disposition -i this_file.txt")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
     return Response(

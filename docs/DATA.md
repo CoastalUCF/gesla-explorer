@@ -45,7 +45,11 @@ Plain-text GESLA files: `#`-prefixed metadata lines followed by rows of
   "website": "https://gesla.org",
   "citation": "Haigh et al. (2023) ... https://doi.org/10.1002/gdj3.174",
   "collections": {
-    "gesla4": { "path": "GESLA4.1", "label": "GESLA-4.1 station files" },
+    "gesla4": {
+      "path": "GESLA4.1",
+      "label": "GESLA-4.1 station files",
+      "public_url": "https://d2lyy96te42c83.cloudfront.net/v4-1/"
+    },
     "gesla4_merged": {
       "path": "GESLA4.1_merged",
       "label": "Merged duplicate records",
@@ -94,6 +98,16 @@ just the path string, or an object:
 | `badge` | short label shown next to every station from this collection (e.g. "Merged record") |
 | `strip_name_suffix` | text removed from the end of site names for display |
 | `contributor_regex` | regular expression whose first group is used as the contributor name |
+| `public_url` | permanent public download link for the files, e.g. a CloudFront distribution in front of the data bucket. Either a base URL to which the station id is appended, or a template containing `{id}`. The id is percent-encoded (`@` becomes `%40`). |
+
+**Public download links.** When a collection has `public_url`, single-file
+downloads, URL lists, the metadata tables and the station panel all point at
+that link, so the bytes are served by the public host instead of this
+application. Collections without it, such as the merged records, are still
+served by the application. ZIP archives are always assembled from the
+application's own storage. For GESLA-4.1, the public copies are
+`https://d2lyy96te42c83.cloudfront.net/v4-1/<station id>`; every one of the
+6,682 links was checked against the release files.
 
 ### Layers
 

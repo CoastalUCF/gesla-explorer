@@ -51,7 +51,23 @@ def test_payload_is_compact_json(catalogs):
     ({"collections": {"a": "x"}, "layers": [{"id": "l", "collection": "a"},
                                             {"id": "l", "collection": "a"}]}, "duplicate"),
     ({"collections": {"a": "x"}, "layers": [{"id": "bad id", "collection": "a"}]}, "letters"),
+    ({"collections": {"a": {"path": "x", "public_url": "ftp://host/"}},
+      "layers": [{"id": "l", "collection": "a"}]}, "public_url"),
 ])
 def test_invalid_layer_configs_are_rejected(bad, message):
     with pytest.raises(LayersConfigError, match=message):
         parse_layers_config(bad)
+
+
+@pytest.mark.parametrize("public_url, expected", [
+    (None, None),
+    ("https://cdn.example.org/v4-1/", "https://cdn.example.org/v4-1/byu_tortue_%40_la-1-usa-usgs"),
+    ("https://cdn.example.org/files/{id}?download=1",
+     "https://cdn.example.org/files/byu_tortue_%40_la-1-usa-usgs?download=1"),
+])
+def test_public_url_for_encodes_station_id(public_url, expected):
+    config = parse_layers_config({
+        "collections": {"a": {"path": "x", "public_url": public_url}},
+        "layers": [{"id": "l", "collection": "a"}],
+    })
+    assert config.collections["a"].public_url_for("byu_tortue_@_la-1-usa-usgs") == expected

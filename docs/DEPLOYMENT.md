@@ -31,6 +31,20 @@ aws s3 sync ./derived-build s3://your-bucket/gesla/derived/
 Repeat `build-catalog` (and `build-derived` + sync) whenever station files
 change, then restart the service.
 
+**Reusing the public GESLA bucket.** The GESLA-4.1 files are already published
+in a bucket under the `v4-1/` prefix, behind the CloudFront distribution
+`https://d2lyy96te42c83.cloudfront.net/`. Two consequences:
+
+- With `"public_url"` set on the `gesla4` collection (see
+  [DATA.md](DATA.md#collections)), single-file downloads and URL lists go
+  straight to CloudFront. The application only serves the merged records and
+  ZIP archives.
+- The application can read the release from that bucket instead of keeping a
+  second copy: set `GESLA_S3_PREFIX` to empty, use `"path": "v4-1"` for the
+  `gesla4` collection, and upload only `catalog/`, `manifests/`, the merged
+  records and `derived/` next to it. Its read-only role then needs access to
+  those prefixes as well as `v4-1/*`.
+
 ## 2. Permissions
 
 The running application needs **read-only** access to the prefix. Attach this

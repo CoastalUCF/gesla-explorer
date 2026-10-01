@@ -141,8 +141,15 @@ class StationRepository:
     def local_raw_path(self, ref: StationRef) -> Path | None:
         return self.storage.local_path(ref.key)
 
+    def public_url(self, ref: StationRef) -> str | None:
+        """Permanent public link configured for the station's collection."""
+        return ref.collection.public_url_for(ref.station_id)
+
     def download_url(self, ref: StationRef) -> str | None:
-        return self.storage.download_url(ref.key, ref.station_id)
+        """Where a client should fetch the original file: the collection's
+        public link if it has one, else a storage link (presigned on S3),
+        else ``None`` (the app streams the file itself)."""
+        return self.public_url(ref) or self.storage.download_url(ref.key, ref.station_id)
 
     # ----------------------------------------------------------- derived data
     def station_data(self, ref: StationRef) -> StationData:

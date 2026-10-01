@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { plotSeries, purge, resize } from "./charts.js";
 import { el, fmt, placeholder, toast } from "./format.js";
 import { focusStation, setActiveStation } from "./map.js";
-import { toggleStation } from "./selection.js";
+import { publicUrl, toggleStation } from "./selection.js";
 import { state } from "./state.js";
 
 const $ = (id) => document.getElementById(id);
@@ -141,7 +141,8 @@ function renderHeader(r) {
     fact("Location", fmt.coord(r.lat, r.lon)),
     fact("File size", fmt.bytes(r.bytes)),
   );
-  $("station-download").href = api.fileUrl(state.layerId, r.id);
+  // Straight to the public host when the collection has one; otherwise via the API.
+  $("station-download").href = publicUrl(r) || api.fileUrl(state.layerId, r.id);
 }
 
 export function refreshSelectionButton() {
@@ -268,14 +269,14 @@ async function loadMetadata() {
     ]);
     if (record !== current) return;
     metadataFor = current.id;
-    root.replaceChildren(renderRecordSection(summary.record), renderHeaderSection(detail.header));
+    root.replaceChildren(renderRecordSection(summary.record, detail.public_url), renderHeaderSection(detail.header));
   } catch (err) {
     if (err.name === "AbortError" || record !== current) return;
     root.replaceChildren(placeholder(err.message || "Could not load metadata.", { error: true }));
   }
 }
 
-function renderRecordSection(rec) {
+function renderRecordSection(rec, publicUrl) {
   const counts = rec.qc_flag_counts || {};
   const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
   const order = ["1", "2", "3", "4", "0", "5"].filter((k) => counts[k]);
@@ -297,7 +298,8 @@ function renderRecordSection(rec) {
       row("Usable observations", `${fmt.int(rec.usable_rows)} of ${fmt.int(rec.total_rows)} rows (${fmt.pct(rec.usable_pct)})`),
       row("Sampling interval", rec.interval_minutes != null ? `${fmt.num(rec.interval_minutes, rec.interval_minutes % 1 ? 1 : 0)} min` : "–"),
       row("First usable", fmt.dateTime(rec.first_usable)),
-      row("Last usable", fmt.dateTime(rec.last_usable)))),
+      row("Last usable", fmt.dateTime(rec.last_usable)),
+      publicUrl ? el("tr", {}, el("th", { text: "Download link" }), el("td", {}, valueNode("url", publicUrl))) : null)),
     el("div", { class: "section-head", style: "margin-top:14px" }, el("h3", { text: "Quality-control flags" })),
     bar, legend);
 }

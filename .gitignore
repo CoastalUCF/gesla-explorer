@@ -2,8 +2,11 @@
 GESLA_stations/*
 !GESLA_stations/README.md
 
-# --- Local configuration ------------------------------------------------------
+# --- Local configuration and data listings ------------------------------------
 .env
+gesla-keys.txt
+*.kml
+*.kmz
 
 # --- Python -------------------------------------------------------------------
 __pycache__/
