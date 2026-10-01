@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.venv
+venv
+GESLA_stations
+tests
+docs
+scripts
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+*.egg-info
+build
+dist

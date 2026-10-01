@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GESLA Explorer</title>
+<meta name="description" content="Explore, analyse and download GESLA tide-gauge sea-level records.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5fa8'/%3E%3Cpath d='M5 19c3.5 0 3.5-5 7-5s3.5 5 7 5 3.5-5 7-5' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="static/css/app.css">
+<script>
+  // Optional configuration when embedding this page in another site, e.g.
+  // window.GESLA_EXPLORER_CONFIG = { apiBase: "https://data.example.org/gesla/api/" };
+</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./" aria-label="GESLA Explorer home">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="7"></rect>
+      <path d="M5 19c3.5 0 3.5-5 7-5s3.5 5 7 5 3.5-5 7-5"></path>
+    </svg>
+    <span class="brand-text"><strong>GESLA</strong><span>Explorer</span></span>
+  </a>
+
+  <div class="controls" role="search">
+    <select id="layer-select" class="control" aria-label="Station layer"></select>
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="M13 13l4 4"></path></svg>
+      <input id="search-input" class="control" type="search" placeholder="Search site, code or country" autocomplete="off" aria-label="Search stations">
+    </div>
+    <select id="country-filter" class="control" aria-label="Country"><option value="">All countries</option></select>
+    <select id="contributor-filter" class="control" aria-label="Contributor"><option value="">All contributors</option></select>
+    <label class="number-field control" title="Minimum record length">
+      <span>Record ≥</span>
+      <input id="years-filter" type="number" min="0" max="250" step="5" value="0" aria-label="Minimum record length in years">
+      <span>yr</span>
+    </label>
+  </div>
+
+  <div class="status" id="station-count" aria-live="polite">Loading stations…</div>
+</header>
+
+<main class="workspace">
+  <div id="map" aria-label="Map of tide-gauge stations"></div>
+
+  <div class="map-tools" role="toolbar" aria-label="Selection tools">
+    <button class="tool" data-tool="polygon" type="button" title="Select stations inside a polygon" aria-label="Draw polygon">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6l7-3 6 5-3 8-9-2z"></path><circle cx="4" cy="6" r="1.4"></circle><circle cx="11" cy="3" r="1.4"></circle><circle cx="17" cy="8" r="1.4"></circle><circle cx="14" cy="16" r="1.4"></circle><circle cx="5" cy="14" r="1.4"></circle></svg>
+    </button>
+    <button class="tool" data-tool="rectangle" type="button" title="Select stations inside a rectangle" aria-label="Draw rectangle">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5" width="13" height="10" rx="1"></rect></svg>
+    </button>
+    <button class="tool" id="tool-add" type="button" aria-pressed="false" title="Add new shapes to the current selection instead of replacing it" aria-label="Add to selection">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"></path></svg>
+    </button>
+    <span class="tool-sep" aria-hidden="true"></span>
+    <button class="tool" id="tool-clear" type="button" title="Clear selection" aria-label="Clear selection">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"></path></svg>
+    </button>
+  </div>
+  <div class="draw-hint" id="draw-hint" hidden></div>
+
+  <section class="selection-card" id="selection-card" hidden aria-label="Selected stations">
+    <header class="card-header">
+      <div>
+        <div class="card-title" id="selection-title"></div>
+        <div class="card-subtitle" id="selection-size"></div>
+      </div>
+      <button class="icon-btn" id="selection-close" type="button" aria-label="Clear selection">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"></path></svg>
+      </button>
+    </header>
+    <ul class="selection-list" id="selection-list"></ul>
+    <p class="card-note" id="selection-note" hidden></p>
+    <div class="card-actions">
+      <button class="btn btn-primary" id="download-zip" type="button">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"></path></svg>
+        Download .zip
+      </button>
+      <button class="btn" id="download-urls" type="button" title="A text file with one download link per station">URL list</button>
+      <button class="btn" id="download-csv" type="button" title="Station metadata as a CSV table">Metadata .csv</button>
+    </div>
+  </section>
+
+  <div class="legend" id="legend" aria-label="Map legend"></div>
+
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drawer-title">
+    <header class="drawer-header">
+      <div class="drawer-heading">
+        <div class="eyebrow" id="drawer-eyebrow"></div>
+        <h2 id="drawer-title">&nbsp;</h2>
+        <div class="drawer-subtitle" id="drawer-subtitle"></div>
+      </div>
+      <button class="icon-btn" id="drawer-close" type="button" aria-label="Close panel">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"></path></svg>
+      </button>
+    </header>
+
+    <div class="group-chooser" id="group-chooser" hidden></div>
+
+    <div class="station-view" id="station-view">
+      <button class="back-link" id="group-back" type="button" hidden></button>
+      <dl class="facts" id="drawer-facts"></dl>
+      <div class="drawer-actions">
+        <a class="btn btn-sm" id="station-download" href="#" rel="nofollow">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12"></path></svg>
+          Station file
+        </a>
+        <button class="btn btn-sm" id="station-select" type="button">Add to selection</button>
+        <button class="btn btn-sm btn-ghost" id="station-link" type="button">Copy link</button>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Station views">
+        <button class="tab" role="tab" type="button" data-tab="series" aria-selected="true">Time series</button>
+        <button class="tab" role="tab" type="button" data-tab="analysis" aria-selected="false">Extremes &amp; trends</button>
+        <button class="tab" role="tab" type="button" data-tab="metadata" aria-selected="false">Metadata</button>
+      </nav>
+
+      <div class="drawer-body">
+        <section class="tab-panel" data-panel="series" role="tabpanel">
+          <div class="toolbar-row">
+            <div class="segmented" id="bucket-buttons" role="group" aria-label="Time resolution">
+              <button type="button" data-bucket="month">Month</button>
+              <button type="button" data-bucket="day">Day</button>
+              <button type="button" data-bucket="hour">Hour</button>
+              <button type="button" data-bucket="raw">Raw</button>
+            </div>
+            <button class="btn btn-sm btn-ghost" id="series-reset" type="button">Full record</button>
+          </div>
+          <div class="chart chart-series" id="series-chart"></div>
+          <p class="hint" id="series-hint"></p>
+        </section>
+
+        <section class="tab-panel" data-panel="analysis" role="tabpanel" hidden>
+          <div id="analysis-root"></div>
+        </section>
+
+        <section class="tab-panel" data-panel="metadata" role="tabpanel" hidden>
+          <div id="metadata-root"></div>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <div class="empty-state" id="empty-state" hidden>
+    <h2>No station data found</h2>
+    <p>The server did not find any station catalogs. Follow <em>Data setup</em> in the README, then run
+      <code>gesla-explorer build-catalog</code> and restart the server.</p>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</main>
+
+<iframe name="download-frame" id="download-frame" title="Download helper" hidden></iframe>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script type="module" src="static/js/main.js"></script>
+</body>
+</html>
